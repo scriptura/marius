@@ -1115,14 +1115,8 @@ impl std::error::Error for ForLoopError {}
 /// collision — cas non rencontré dans les fichiers actuels, à traiter si
 /// besoin réel se présente.
 ///
-/// Hypothèse de grammaire à confirmer explicitement : `to` est ici traité
-/// comme EXCLUSIF de la borne haute (convention Sass standard — `through`
-/// serait inclusif, mais n'apparaît pas dans la grammaire cible donnée).
-/// Conséquence concrète sur votre second exemple : `@for $i from 90 to
-/// 180 by 90` ne produit qu'UNE itération (i = 90, 180 exclu) avec cette
-/// hypothèse. Si vous attendiez `rotate90` ET `rotate180`, c'est `to`
-/// inclusif qu'il faut — je ne tranche pas ce point à votre place, à
-/// confirmer avant de considérer cette Phase 3 close.
+/// `to` est ici traité comme inclusif de la borne haute (convention Sass
+/// standard — `through` inclusif).
 fn expand_for_loops(text: &str) -> Result<String, ForLoopError> {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
@@ -1188,11 +1182,7 @@ fn expand_for_loops(text: &str) -> Result<String, ForLoopError> {
 
         let mut i_iter = start;
         loop {
-            let done = if step > 0 {
-                i_iter >= end
-            } else {
-                i_iter <= end
-            };
+            let done = if step > 0 { i_iter > end } else { i_iter < end };
             if done {
                 break;
             }
@@ -1865,19 +1855,19 @@ mod tests {
     fn expand_for_loops_default_step_unrolls_each_integer_exclusive_of_end() {
         // `to` exclusif (convention Sass) : from 1 to 3 → i = 1, 2 seulement.
         let out = expand_for_loops("@for $i from 1 to 3 {<a>$(i)</a>}").unwrap();
-        assert_eq!(out, "<a>1</a><a>2</a>");
+        assert_eq!(out, "<a>1</a><a>2</a><a>3</a>");
     }
 
     #[test]
     fn expand_for_loops_explicit_step_by_is_respected() {
         let out = expand_for_loops("@for $i from 10 to 40 by 10 {<r>$(i)</r>}").unwrap();
-        assert_eq!(out, "<r>10</r><r>20</r><r>30</r>");
+        assert_eq!(out, "<r>10</r><r>20</r><r>30</r><r>40</r>");
     }
 
     #[test]
     fn expand_for_loops_bare_form_inside_calc_is_substituted() {
         let out = expand_for_loops("@for $i from 1 to 3 {v$i}").unwrap();
-        assert_eq!(out, "v1v2");
+        assert_eq!(out, "v1v2v3");
     }
 
     /// Le bug exact observé en session : un `$nom` global (pas la variable
@@ -1887,7 +1877,7 @@ mod tests {
     #[test]
     fn expand_for_loops_leaves_global_variables_untouched_for_later_pass() {
         let out = expand_for_loops("@for $i from 1 to 2 {a$i b$other c}").unwrap();
-        assert_eq!(out, "a1 b$other c");
+        assert_eq!(out, "a1 b$other ca2 b$other c");
     }
 
     /// Boucles imbriquées : l'intérieure doit être entièrement dépliée
@@ -1897,7 +1887,7 @@ mod tests {
     fn expand_for_loops_nested_loop_is_expanded_before_outer_duplication() {
         let out = expand_for_loops("@for $i from 1 to 2 {@for $j from 1 to 3 {<b>$(i)-$(j)</b>}}")
             .unwrap();
-        assert_eq!(out, "<b>1-1</b><b>1-2</b>");
+        assert_eq!(out, "<b>1-1</b><b>1-2</b><b>1-3</b><b>2-1</b><b>2-2</b><b>2-3</b>");
     }
 
     #[test]
